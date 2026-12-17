@@ -75,12 +75,6 @@
             <artifactId>spring-security-config</artifactId>
             <version>${spring-security.version}</version>
         </dependency>
-        <!--spring-session-->
-        <dependency>
-            <groupId>org.springframework.session</groupId>
-            <artifactId>spring-session-data-redis</artifactId>
-            <version>1.3.0.RELEASE</version>
-        </dependency>
         <!-- shiro -->
         <dependency>
             <groupId>org.apache.shiro</groupId>
@@ -148,7 +142,26 @@
                     <groupId>org.springframework</groupId>
                     <artifactId>spring</artifactId>
                 </exclusion>
+                <exclusion>
+                    <groupId>org.jboss.netty</groupId>
+                    <artifactId>netty</artifactId>
+                </exclusion>
             </exclusions>
+        </dependency>
+        <!-- 显式声明 io.netty:netty 3.10.6.Final，替代 dubbo 2.6.12 传递引入的 org.jboss.netty:netty 3.2.5.Final。
+             Netty 3.3 起坐标由 org.jboss.netty 迁到 io.netty，包名仍是 org.jboss.netty，属于 Netty 3.x 同一主版本线。
+             3.2.5.Final 受 CVE-2015-2156（HttpOnly cookie 校验绕过）和 CVE-2019-16869（HTTP 请求走私）影响；
+             3.2 线最后的 3.2.10.Final 发布于 2013 年，并不包含这两处修复，修复版本为 3.9.8 / 3.10.3 及以上。
+             3.10.6.Final 字节码为 Java 5，兼容 JDK 8。
+             已核对：Dubbo 2.6.12 引用的 22 个 netty 类、全部成员引用在 3.10.6 中都存在；
+             Dubbo 继承/实现的 SimpleChannelHandler、SimpleChannelUpstreamHandler、OneToOneEncoder、
+             AbstractInternalLogger、InternalLoggerFactory、ChannelPipelineFactory 没有新增抽象方法，
+             OneToOneEncoder 仍通过 encode(...) 回调子类。
+             其余针对 Netty 4.x 的告警在 OSV 中把整个 org.jboss.netty 列为受影响且无修复版本，此处不声称修复它们。 -->
+        <dependency>
+            <groupId>io.netty</groupId>
+            <artifactId>netty</artifactId>
+            <version>3.10.6.Final</version>
         </dependency>
         <dependency>
             <groupId>com.github.sgroschupf</groupId>
@@ -165,14 +178,25 @@
                 </exclusion>
             </exclusions>
         </dependency>
-        <!-- 显式声明 zookeeper 3.4.14，覆盖 zkclient 0.1 传递引入的 3.3.3；
-             3.4.14 字节码为 Java 6，兼容 JDK 8。zkclient 0.1 / Dubbo 2.6.12 用到的客户端 API 在 3.4.14 中均保留；
-             仅 zkclient 的测试用内嵌服务端 ZkServer 引用的 NIOServerCnxn$Factory 在 3.4 中已改名，Dubbo 不使用该类 -->
+        <!-- 显式声明 zookeeper 3.8.6，覆盖 zkclient 0.1 传递引入的 3.3.3，
+             修复 CVE-2023-44981（Dependabot 告警 #220）。3.8.6 字节码为 Java 8，兼容 JDK 8。
+             zkclient 0.1 / Dubbo 2.6.12 用到的客户端 API 在 3.8.6 中均保留；
+             仅 zkclient 的测试用内嵌服务端 ZkServer 引用的 NIOServerCnxn$Factory 在 3.4 起已改名，Dubbo 不使用该类。
+             排除 3.8.6 传递引入的 logback（项目统一使用 reload4j/log4j 配置，避免多一个 SLF4J 绑定及其已知漏洞）
+             和 Netty 4（ZooKeeper 客户端默认使用 NIO，只有设置 zookeeper.clientCnxnSocket 时才用 Netty，项目未设置） -->
         <dependency>
             <groupId>org.apache.zookeeper</groupId>
             <artifactId>zookeeper</artifactId>
-            <version>3.4.14</version>
+            <version>3.8.6</version>
             <exclusions>
+                <exclusion>
+                    <groupId>ch.qos.logback</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>io.netty</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
                 <exclusion>
                     <groupId>log4j</groupId>
                     <artifactId>log4j</artifactId>
@@ -183,11 +207,23 @@
                 </exclusion>
             </exclusions>
         </dependency>
-        <!-- velocity模板引擎 -->
+        <!-- velocity模板引擎：用 velocity-engine-core 2.4.1 替换已停止维护的 velocity 1.7，
+             修复模板沙箱绕过 CVE-2020-13936（Dependabot 告警 #77）。
+             2.x 仍是 Java 8 字节码，项目只用到 Velocity.init/getTemplate、Template.merge、VelocityContext，API 保持兼容；
+             2.x 改用 commons-lang3 + slf4j，不再传递引入 commons-lang 2.4。
+             注意：Spring 4.3 自带的 Velocity 视图集成（spring-context-support / spring-webmvc 中的 ui.velocity、view.velocity）
+             依赖 1.x 的 CommonsLogLogChute 等类，与 2.x 不兼容；项目未配置 Velocity 视图，这些类不会被加载。 -->
         <dependency>
             <groupId>org.apache.velocity</groupId>
-            <artifactId>velocity</artifactId>
-            <version>1.7</version>
+            <artifactId>velocity-engine-core</artifactId>
+            <version>2.4.1</version>
+        </dependency>
+        <!-- 显式声明 commons-lang3 3.18.0：velocity-engine-core 2.4.1 传递引入 3.17.0，
+             会把 commons-compress 1.28.0 原来引入的 3.18.0 降级；3.18.0 修复 CVE-2025-48924 -->
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-lang3</artifactId>
+            <version>3.18.0</version>
         </dependency>
         <!-- 缓存 -->
         <dependency>
@@ -223,11 +259,6 @@
             <groupId>redis.clients</groupId>
             <artifactId>jedis</artifactId>
             <version>2.9.0</version>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.data</groupId>
-            <artifactId>spring-data-redis</artifactId>
-            <version>1.7.5.RELEASE</version>
         </dependency>
         <!-- 日志 -->
         <dependency>
@@ -305,11 +336,6 @@
             <version>1.10</version>
         </dependency>
         <dependency>
-            <groupId>org.apache.commons</groupId>
-            <artifactId>commons-compress</artifactId>
-            <version>1.28.0</version>
-        </dependency>
-        <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>
             <version>1.16.18</version>
@@ -320,15 +346,35 @@
             <artifactId>persistence-api</artifactId>
             <version>1.0.2</version>
         </dependency>
+        <!-- Bean Validation 2.0 API（仍是 javax.validation 包名），Hibernate Validator 6.x 需要 -->
         <dependency>
             <groupId>javax.validation</groupId>
             <artifactId>validation-api</artifactId>
-            <version>1.1.0.Final</version>
+            <version>2.0.1.Final</version>
         </dependency>
+        <!-- Hibernate Validator 5.3.6.Final 升级到 6.2.6.Final：6.2.x 仍基于 javax.validation（Jakarta Bean Validation 2.0），
+             Java 8 字节码，修复 CVE-2020-10693、CVE-2023-1932、CVE-2025-35036（Dependabot 告警 #161、#162、#163）。
+             6.0 起旧坐标 org.hibernate:hibernate-validator 仅为 relocation，这里直接使用新坐标 org.hibernate.validator -->
         <dependency>
-            <groupId>org.hibernate</groupId>
+            <groupId>org.hibernate.validator</groupId>
             <artifactId>hibernate-validator</artifactId>
-            <version>5.3.6.Final</version>
+            <version>6.2.6.Final</version>
+            <exclusions>
+                <!-- 排除其传递的 jakarta.validation:jakarta.validation-api 2.0.2，避免与上面显式声明的
+                     javax.validation:validation-api 2.0.1.Final 重复提供同一套 javax.validation 类 -->
+                <exclusion>
+                    <groupId>jakarta.validation</groupId>
+                    <artifactId>jakarta.validation-api</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <!-- Hibernate Validator 6.x 默认的消息插值器要求 classpath 上有 EL 3.0 实现（javax.el.ELManager），
+             否则初始化时报 HV000183；5.3.6 在缺少 EL 时可以退化运行。
+             为保证脱离容器（如单元测试）或容器未提供 EL 3.0 时行为不变，显式引入 GlassFish EL 3.0 实现 -->
+        <dependency>
+            <groupId>org.glassfish</groupId>
+            <artifactId>javax.el</artifactId>
+            <version>3.0.1-b12</version>
         </dependency>
         <!-- fluent-validator -->
         <dependency>
@@ -357,13 +403,6 @@
             <groupId>org.apache.activemq</groupId>
             <artifactId>activemq-client</artifactId>
             <version>5.16.8</version>
-        </dependency>
-        <!-- json -->
-        <dependency>
-            <groupId>net.sf.json-lib</groupId>
-            <artifactId>json-lib</artifactId>
-            <version>2.4</version>
-            <classifier>jdk15</classifier>
         </dependency>
         <dependency>
             <groupId>com.alibaba</groupId>
