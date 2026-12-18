@@ -18,7 +18,6 @@
         <maven.compiler.compilerVersion>1.8</maven.compiler.compilerVersion>
 
         <spring.version>4.3.20.RELEASE</spring.version>
-        <spring-security.version>4.2.8.RELEASE</spring-security.version>
 
         <mybatis.version>3.5.19</mybatis.version>
         <mybatis-spring.version>1.3.3</mybatis-spring.version>
@@ -63,17 +62,6 @@
             <groupId>org.springframework</groupId>
             <artifactId>spring-jms</artifactId>
             <version>${spring.version}</version>
-        </dependency>
-        <!-- spring security -->
-        <dependency>
-            <groupId>org.springframework.security</groupId>
-            <artifactId>spring-security-web</artifactId>
-            <version>${spring-security.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.security</groupId>
-            <artifactId>spring-security-config</artifactId>
-            <version>${spring-security.version}</version>
         </dependency>
         <!-- shiro -->
         <dependency>
@@ -318,11 +306,6 @@
             <artifactId>commons-beanutils</artifactId>
             <version>1.11.0</version>
         </dependency>
-        <dependency>
-            <groupId>commons-lang</groupId>
-            <artifactId>commons-lang</artifactId>
-            <version>2.6</version>
-        </dependency>
         <!-- 显式声明 commons-collections 3.2.2，覆盖 velocity/zkclient 传递引入的 3.2.1，
              修复反序列化漏洞 CVE-2015-6420 / CVE-2015-7501 -->
         <dependency>
@@ -371,10 +354,13 @@
         <!-- Hibernate Validator 6.x 默认的消息插值器要求 classpath 上有 EL 3.0 实现（javax.el.ELManager），
              否则初始化时报 HV000183；5.3.6 在缺少 EL 时可以退化运行。
              为保证脱离容器（如单元测试）或容器未提供 EL 3.0 时行为不变，显式引入 GlassFish EL 3.0 实现 -->
+        <!-- 使用 org.glassfish:jakarta.el 3.0.4 替代 org.glassfish:javax.el 3.0.1-b12：
+             jakarta.el 3.0.4 仍是 javax.el 命名空间、Java 8 字节码，是 javax.el 这条线的后续版本，
+             修复 CVE-2021-28170（GHSA-v6w3-2prq-h95f，EL 解析器会把非法表达式当作合法表达式求值） -->
         <dependency>
             <groupId>org.glassfish</groupId>
-            <artifactId>javax.el</artifactId>
-            <version>3.0.1-b12</version>
+            <artifactId>jakarta.el</artifactId>
+            <version>3.0.4</version>
         </dependency>
         <!-- fluent-validator -->
         <dependency>
