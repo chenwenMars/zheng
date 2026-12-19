@@ -11,9 +11,9 @@ import org.apache.http.HttpEntity;
 import org.apache.http.HttpResponse;
 import org.apache.http.HttpStatus;
 import org.apache.http.NameValuePair;
-import org.apache.http.client.HttpClient;
 import org.apache.http.client.entity.UrlEncodedFormEntity;
 import org.apache.http.client.methods.HttpPost;
+import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.DefaultHttpClient;
 import org.apache.http.message.BasicNameValuePair;
 import org.apache.http.util.EntityUtils;
@@ -104,9 +104,17 @@ public class UpmsAuthenticationFilter extends AuthenticationFilter {
         if (StringUtils.isNotBlank(cacheClientSession)) {
             // 更新code有效期
             RedisUtil.set(ZHENG_UPMS_CLIENT_SESSION_ID + "_" + sessionId, cacheClientSession, timeOut);
+            // 更新 code 对应局部会话集合的有效期；取出的 Jedis 放在 finally 中归还连接池，避免 expire 抛异常时泄漏连接
             Jedis jedis = RedisUtil.getJedis();
-            jedis.expire(ZHENG_UPMS_CLIENT_SESSION_IDS + "_" + cacheClientSession, timeOut);
-            jedis.close();
+            try {
+                if (null != jedis) {
+                    jedis.expire(ZHENG_UPMS_CLIENT_SESSION_IDS + "_" + cacheClientSession, timeOut);
+                }
+            } finally {
+                if (null != jedis) {
+                    jedis.close();
+                }
+            }
             // 移除url中的code参数
             if (null != request.getParameter("code")) {
                 String backUrl = RequestParameterUtil.getParameterWithOutCode(WebUtils.toHttp(request));
@@ -125,9 +133,11 @@ public class UpmsAuthenticationFilter extends AuthenticationFilter {
         // 已拿到code
         if (StringUtils.isNotBlank(code)) {
             // HttpPost去校验code
+            // 每次校验 code 都会新建 HttpClient，用完必须在 finally 中关闭，否则连接管理器持有的连接会泄漏
+            CloseableHttpClient httpclient = null;
             try {
                 StringBuffer ssoServerUrl = new StringBuffer(PropertiesFileUtil.getInstance("zheng-upms-client").get("zheng.upms.sso.server.url"));
-                HttpClient httpclient = new DefaultHttpClient();
+                httpclient = new DefaultHttpClient();
                 HttpPost httpPost = new HttpPost(ssoServerUrl.toString() + "/sso/code");
 
                 List<NameValuePair> nameValuePairs = new ArrayList<>();
@@ -171,6 +181,14 @@ public class UpmsAuthenticationFilter extends AuthenticationFilter {
                 }
             } catch (IOException e) {
                 LOGGER.error("验证token失败：", e);
+            } finally {
+                if (null != httpclient) {
+                    try {
+                        httpclient.close();
+                    } catch (IOException e) {
+                        LOGGER.error("关闭校验 code 的 HttpClient 出错：", e);
+                    }
+                }
             }
         }
         return false;
